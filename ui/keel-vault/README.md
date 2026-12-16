@@ -14,19 +14,19 @@ i18n.json       en + zh
 manifest.json   artifactId + binding
 ```
 
-## Binding status (important)
+## Binding status
 
-The committed manifest currently binds a **local Anvil BSC fork** deployment used for validation:
+The committed manifest binds the **BSC testnet** deployment:
 
 | Contract | Address |
 |---|---|
-| KeelVaultFactory | `0xe1AAfe462382e8ca01F8E06B42f04e65fE2fD2CB` |
-| Fork proof token (`KEELT`, suffix 7777) | `0xdE1ec8EED4a3f0CEcF6Ccb4Fca73F04f66697777` |
-| KeelVault | `0xcbF5Eb3554203343a90AA13ABfC6ddA6655D05B2` |
+| KeelVaultFactory (chain 97) | `0xD7E1BAad4d4fc6c71d05B295564d04E971bAcf6E` |
+| Proof token (Flap public test CA, suffix 7777) | `0xf8ac72e7adefbce6ff22d9a9238512933e247777` |
 
-These are **not mainnet deployments**. Before Workbench submission, replace `factoryAddress` and
-`tokenAddresses` with the production factory and a real project/test CA on chain 56, then rerun
-`vault:check` → `vault:e2e` → `vault:package` → `vault:verify-package`.
+The public test CA is a package-proof token; it has no Keel vault, so live business reads degrade to
+unavailable states (expected for this bootstrap stage). Before mainnet/Workbench production
+submission, replace the binding with the production chain-56 factory and a real project CA, then
+rerun `vault:check` → `vault:e2e` → `vault:package` → `vault:verify-package`.
 
 ## Validate with the official template
 
@@ -38,9 +38,9 @@ Copy-Item ui/keel-vault/Component.tsx,ui/keel-vault/VaultABI.ts,ui/keel-vault/i1
 
 cd references/flap-vault-component-template
 corepack yarn install
-$env:VAULT_CHECK_RPC_56="http://127.0.0.1:8545"   # fork or production RPC
+$env:VAULT_CHECK_RPC_97="https://data-seed-prebsc-1-s1.binance.org:8545"
 corepack yarn vault:check keel-vault
-corepack yarn vault:e2e keel-vault --chain 56
+corepack yarn vault:e2e keel-vault --chain 97
 corepack yarn vault:package keel-vault
 corepack yarn vault:verify-package dist/keel-vault.zip
 ```

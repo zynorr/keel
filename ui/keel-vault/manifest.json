@@ -4,11 +4,16 @@
   "match": {
     "bindings": [
       {
-        "chainId": 56,
-        "factoryAddress": "0xe1AAfe462382e8ca01F8E06B42f04e65fE2fD2CB",
-        "tokenAddresses": ["0xdE1ec8EED4a3f0CEcF6Ccb4Fca73F04f66697777"]
+        "chainId": 97,
+        "factoryAddress": "0xD7E1BAad4d4fc6c71d05B295564d04E971bAcf6E",
+        "tokenAddresses": [
+          "0xf8ac72e7adefbce6ff22d9a9238512933e247777"
+        ]
       }
     ]
   },
-  "i18n": ["en", "zh"]
+  "i18n": [
+    "en",
+    "zh"
+  ]
 }

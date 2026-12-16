@@ -11,7 +11,7 @@ Built on the official `VaultBaseV3` / `VaultFactoryBaseV2` from `flap-sh/FlapVau
 
 ## Status
 
-MVP complete: 46 unit tests + 3 full-path BSC fork tests + custom Vault UI (`ui/keel-vault`, packaged ZIP `ui/keel-vault.zip`; check/typecheck/e2e/package/verify all green). Not audited. Native-BNB quote only in v1.
+MVP complete: 46 unit tests + 3 full-path BSC fork tests + custom Vault UI (`ui/keel-vault`, packaged ZIP `ui/keel-vault.zip`; check/typecheck/e2e/package/verify all green). Factory deployed on **BSC testnet**: `0xD7E1BAad4d4fc6c71d05B295564d04E971bAcf6E`; UI manifest bound to chain 97. Not audited. Native-BNB quote only in v1.
 
 - Factory: `KeelVaultFactory` (beacon proxy, spec `v2.4`, Guardian-only upgrades)
 - Vault: `KeelVault` (V3 accounting, commission, Pancake engine, dip band, Trigger automation)

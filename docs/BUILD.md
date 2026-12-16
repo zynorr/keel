@@ -44,10 +44,12 @@ unindexed event fields). They are informational and do not fail the build (`EXIT
 
 | Phase | State | Commit |
 |---|---|---|
-| 0 — references + scaffold | done | (this commit) |
-| 1 — vendored compile | done | (this commit) |
-| 2 — KeelVaultFactory + tests | pending | — |
-| 3 — KeelVault accounting + commission | pending | — |
-| 4 — VaultEX / Trigger integration | pending | — |
-| 5 — Pancake LP + burn + dip band | pending | — |
-| 6 — deploy scripts + docs | pending | — |
+| 0 - references + scaffold | done | 6a3342e |
+| 1 - vendored Flap contracts compile | done | 6a3342e |
+| 2 - factory + vault core + tests | done (27 tests) | b6ae295 |
+| 3 - Pancake engine + LP burn + dip band | done (38 tests) | 4d08dc4 |
+| 4 - Trigger automation + safe reads | done (46 tests) | 1006caa |
+| 5 - deploy scripts + full-path fork tests | done (3 fork tests) | 5282041 / 1eca816 |
+| 6 - custom Vault UI | done (check/typecheck/e2e/package/verify) | c030d4b / 10613bd |
+| 7 - BSC testnet factory + chain-97 manifest | done | (this commit) |
+| 8 - audit + CA Store + pilot launches | next | - |

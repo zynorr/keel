@@ -83,13 +83,15 @@ Validated against the official template (`flap-sh/flap-vault-component-template`
 |---|---|
 | `vault:check keel-vault` | ✅ exit 0 |
 | `yarn typecheck` | ✅ 0 errors |
-| `vault:e2e keel-vault --chain 56` | ✅ 12/12 checks, 0 blocking, 0 warnings |
-| `vault:package keel-vault` | ✅ `ui/keel-vault.zip` (15,271 B) |
+| `vault:e2e keel-vault --chain 97` | ✅ 12/12 checks, 0 blocking, 0 warnings |
+| `vault:package keel-vault` | ✅ `ui/keel-vault.zip` (15,233 B) |
 | `vault:verify-package` | ✅ exit 0 |
 
-The manifest currently binds the **local Anvil BSC fork** deployment
-(factory `0xe1AA…D2CB`, proof token `0xE8d3…7777`). Replace with the production factory/CA and rerun
-`check → e2e → package → verify-package` before Workbench submission.
+The manifest binds the **BSC testnet** deployment:
+factory `0xD7E1BAad4d4fc6c71d05B295564d04E971bAcf6E`, proof token
+`0xf8ac72e7adefbce6ff22d9a9238512933e247777` (Flap public test CA, no Keel vault). Replace with the
+production chain-56 factory/CA and rerun `check → e2e → package → verify-package` before Workbench
+submission.
 
 Reproduce the fork deployment:
 
@@ -110,26 +112,28 @@ Copy-Item ui/keel-vault/Component.tsx,ui/keel-vault/VaultABI.ts,ui/keel-vault/i1
 cd references/flap-vault-component-template
 corepack yarn install
 corepack yarn vault:register keel-vault
-$env:VAULT_CHECK_RPC_56="http://127.0.0.1:8545"
+$env:VAULT_CHECK_RPC_97="https://data-seed-prebsc-1-s1.binance.org:8545"
 corepack yarn vault:check keel-vault
-corepack yarn vault:e2e keel-vault --chain 56
+corepack yarn vault:e2e keel-vault --chain 97
 ```
 
 ## Testnet deployment
 
-Testnet factory deployment is prepared and **blocked only on faucet gas**.
+**Deployed on BSC testnet (chain 97).**
 
 | Item | Value |
 |---|---|
-| Deployer (fresh, key in gitignored `.env.testnet`) | `0xB614216dd4011f6df354dE3e3f5793eA0263Bd54` |
-| Required | **≥ 0.001 tBNB** — deploy uses 8,840,497 gas × 0.1 gwei minimum = **0.000884 tBNB** |
-| Faucets | https://www.bnbchain.org/en/testnet-faucet · https://testnet.bnbchain.org/faucet-smart |
+| KeelVaultFactory | `0xD7E1BAad4d4fc6c71d05B295564d04E971bAcf6E` |
+| Deploy tx gas | 8,840,497 @ 0.1 gwei = 0.000884 tBNB |
+| Deploy tx | https://testnet.bscscan.com/tx/0x65649aad6a4c40ab6e447b694efe9afec9aa05cd0b9fe2a9e3305fc9df645845 |
+| Deployer (key in gitignored `.env.testnet`) | `0xB614216dd4011f6df354dE3e3f5793eA0263Bd54` |
 | Verified Pancake V2 testnet router | `0x9Ac64Cc6e4415144C455BD8E4837Fea55603e5c3` (`WETH()` = `0xae13…a7cd`) |
 | Testnet VaultPortal | `0x027e3704fC5C16522e9393d04C60A3ac5c0d775f` |
 | Testnet Tax Token V3 impl | `0xE6Ff967a887084c16D0fD71548CF709542cc1557` |
 | Testnet Trigger Service | `0x560E9830926C9e0EB98a59c6b9902383Fc0D9Eb2` |
+| Deployment record | `deployments/testnet.json` |
 
-After funding:
+Reproduce:
 
 ```powershell
 # load .env.testnet into the shell (do not commit it)
@@ -156,10 +160,10 @@ corepack yarn vault:verify-package dist/keel-vault.zip
 ## Mainnet readiness checklist
 
 - [x] Full unit suite green
-- [x] Fork smoke test scaffold
-- [ ] Fork tests for the full launch path (real VaultPortal + real tax token)
+- [x] Full-path BSC fork tests (real VaultPortal + real curve tax dispatch)
+- [x] Custom Vault UI package (testnet E2E 12/12, package + verify green)
+- [x] BSC testnet factory deployed and UI manifest switched to chain 97
 - [ ] External audit (600 USDT via `VaultPortal.payAudit`, once per factory)
-- [ ] Custom UI package (`vault:check` / `vault:e2e` / `vault:package`)
 - [ ] CA Store submission + featured-template request
 - [ ] Pilot with 3–5 tax tokens; publish before/after liquidity metrics
 
