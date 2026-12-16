@@ -64,7 +64,29 @@ contract MockPair {
     }
 }
 
-/// @notice Minimal Pancake V2 router mock: fixed-rate buys, real token pulls for liquidity.
+/// @notice Minimal Flap Trigger Service mock: fixed fee + request recording.
+contract MockTriggerService {
+    uint256 public fee = 0.0002 ether;
+    uint256 public nextId = 1;
+    mapping(uint256 => address) public requester;
+    mapping(uint256 => uint64) public executeAfterOf;
+
+    function setFee(uint256 fee_) external {
+        fee = fee_;
+    }
+
+    function getFee() external view returns (uint256) {
+        return fee;
+    }
+
+    function requestTrigger(uint64 executeAfter) external payable returns (uint256 requestId) {
+        require(msg.value >= fee, "fee");
+        requestId = nextId++;
+        requester[requestId] = msg.sender;
+        executeAfterOf[requestId] = executeAfter;
+    }
+}
+
 contract MockRouter {
     address private immutable _weth;
     address private immutable _token;

@@ -25,7 +25,7 @@ contract KeelCoreTest is Test {
 
     function setUp() public {
         vm.chainId(56);
-        factory = new KeelVaultFactory(FEE_RECEIVER, address(0xA11CE), address(0), address(0));
+        factory = new KeelVaultFactory(FEE_RECEIVER, address(0xA11CE), address(0));
         vm.deal(address(this), 1_000 ether);
     }
 
@@ -239,6 +239,21 @@ contract KeelCoreTest is Test {
 
         vm.expectRevert(KeelVault.OnlyFeeReceiver.selector);
         vault.claimCommission();
+    }
+
+    function test_commission_retriesAfterFailedTaxRead() public {
+        KeelVault vault = _launch();
+        _fund(vault, 1 ether);
+
+        // No mock: the token has no code, so the read fails.
+        vault.syncCommission();
+        assertEq(vault.commissionAccrued(), 0);
+        assertEq(vault.uncommissionedRevenue(), 1 ether);
+
+        _mockTaxRate(300);
+        vault.syncCommission();
+        assertEq(vault.commissionAccrued(), 0.02 ether);
+        assertEq(vault.uncommissionedRevenue(), 0);
     }
 
     function test_claimCommission_transfersAndPreservesInvariant() public {

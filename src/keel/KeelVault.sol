@@ -5,6 +5,7 @@ import {VaultBaseV3} from "../flap/VaultBaseV3.sol";
 import {VaultUISchema, VaultMethodSchema, FieldDescriptor, ApproveAction} from "../flap/IVaultSchemasV1.sol";
 import {IFlapTaxTokenV3} from "../flap/IFlapTaxTokenV3.sol";
 import {IPortalTypes} from "../flap/IPortal.sol";
+import {IFlapTriggerService, ITriggerReceiver} from "../flap/IFlapTriggerService.sol";
 import {KeelConfig} from "./KeelTypes.sol";
 import {IKeeVaultFactory} from "./interfaces/IKeeVaultFactory.sol";
 import {IPancakeV2Router02, IPancakeV2Pair} from "./interfaces/IPancakeV2.sol";
@@ -36,7 +37,7 @@ import {Strings} from "@openzeppelin/utils/Strings.sol";
 ///     the factory, not spendable by the engine. `spendableQuote()` is the
 ///     difference. This keeps the `accountedQuote == balance` invariant intact:
 ///     claiming commission decrements both the lien and the baseline.
-contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
+contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable, ITriggerReceiver {
     using SafeERC20 for IERC20;
 
     // ── Errors ───────────────────────────────────────────────────────────────
@@ -53,6 +54,8 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     error SwapFailed();
     error LiquidityFailed();
     error NotConfigured();
+    error OnlyTriggerService();
+    error OnlySelf();
 
     // ── Events ───────────────────────────────────────────────────────────────
     event KeelRevenueRecognized(uint256 newRevenue, uint256 accountedTotal);
@@ -62,6 +65,8 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     event KeelPauseChanged(bool paused);
     event KeelCompounded(uint256 quoteSpent, uint256 tokensReceived, uint256 tokensBurned);
     event KeelLpAdded(uint256 tokensUsed, uint256 quoteUsed, uint256 liquidityBurned);
+    event KeelTriggerArmed(uint256 indexed requestId, uint64 executeAfter, uint256 fee);
+    event KeelTriggerExecuted(uint256 indexed requestId, bool compounded, uint256 nextRequestId);
 
     // ── Immutable-per-vault wiring ───────────────────────────────────────────
     /// @notice The tax token this vault serves (recorded at launch; predicted address).
@@ -101,9 +106,6 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
 
     /// @notice Flap Trigger Service (address(0) = automation disabled).
     address public triggerService;
-
-    /// @notice Flap VaultEx (address(0) = VaultEx path disabled).
-    address public vaultEx;
 
     // ── Engine state (appended after the accounting layout) ───────────────────
     /// @notice Tokens bought by `compound()` and awaiting pairing in `addLiquidity()`.
@@ -146,7 +148,6 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
         address factory_,
         address router_,
         address triggerService_,
-        address vaultEx_,
         KeelConfig calldata cfg
     ) external initializer {
         if (taxToken_ == address(0) || factory_ == address(0) || router_ == address(0)) revert InvalidConfig();
@@ -159,7 +160,6 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
         factory = factory_;
         router = router_;
         triggerService = triggerService_;
-        vaultEx = vaultEx_;
         _config = cfg;
     }
 
@@ -218,10 +218,10 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     function _settleCommission() internal {
         uint256 pending = uncommissionedRevenue;
         if (pending == 0) return;
-        uncommissionedRevenue = 0;
 
         uint16 taxRate = _taxRateBps();
-        if (taxRate == 0) return;
+        if (taxRate == 0) return; // keep pending: retry after a successful tax-rate read
+        uncommissionedRevenue = 0;
 
         uint256 fee = taxRate <= 100 ? (pending * 600) / 10_000 : (pending * 6) / taxRate;
         if (fee == 0) return;
@@ -234,13 +234,16 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     ///      (no commission) instead of reverting revenue processing.
     function _taxRateBps() internal returns (uint16) {
         if (taxRateCached) return cachedTaxRateBps;
-        try IFlapTaxTokenV3(taxToken).taxRate() returns (uint16 rate) {
-            cachedTaxRateBps = rate;
-            taxRateCached = true;
-            return rate;
-        } catch {
-            return 0;
-        }
+
+        (bool ok, bytes memory data) = taxToken.staticcall(abi.encodeCall(IFlapTaxTokenV3.taxRate, ()));
+        if (!ok || data.length < 32) return 0;
+
+        uint256 raw = abi.decode(data, (uint256));
+        if (raw == 0 || raw > type(uint16).max) return 0;
+
+        cachedTaxRateBps = uint16(raw);
+        taxRateCached = true;
+        return cachedTaxRateBps;
     }
 
     /// @notice Claim accrued commission. Only the factory's `feeReceiver()` may call.
@@ -289,6 +292,12 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
         if (status != 4 || pool == address(0)) revert NotMigrated();
 
         uint256 quote = spendableQuote();
+        if (quote < _config.minCompoundQuote) revert BelowMinCompound();
+
+        // Reserve the next trigger fee so automation can re-arm after this buy.
+        uint256 feeReserve = _triggerFee();
+        if (quote < feeReserve) revert BelowMinCompound();
+        quote -= feeReserve;
         if (quote < _config.minCompoundQuote) revert BelowMinCompound();
 
         address token = taxToken;
@@ -451,6 +460,77 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
             return (uint256(reserve0), uint256(reserve1));
         }
         return (uint256(reserve1), uint256(reserve0));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Trigger Service automation
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Schedule a compound through Flap's Trigger Service. Permissionless; the fee is an
+    ///         outflow, so the recognized baseline shrinks in the same transaction.
+    function armTrigger(uint64 executeAfter) external {
+        if (triggerService == address(0)) revert NotConfigured();
+        _syncRevenue();
+        _settleCommission();
+
+        uint256 fee = IFlapTriggerService(triggerService).getFee();
+        if (spendableQuote() < fee) revert BelowMinCompound();
+
+        uint256 requestId = IFlapTriggerService(triggerService).requestTrigger{value: fee}(executeAfter);
+        accountedQuote -= fee;
+        emit KeelTriggerArmed(requestId, executeAfter, fee);
+    }
+
+    /// @inheritdoc ITriggerReceiver
+    /// @dev Best effort: a failing compound must not burn the trigger, and the vault only re-arms
+    ///      when the interval is configured and the fee is affordable.
+    function trigger(uint256 requestId) external override {
+        if (msg.sender != triggerService) revert OnlyTriggerService();
+
+        bool compounded;
+        if (!paused) {
+            try this.compoundFromTrigger() {
+                compounded = true;
+            } catch {}
+        }
+
+        uint256 nextRequestId;
+        if (!paused && _config.compoundInterval > 0) {
+            nextRequestId = _tryArmNext(uint64(block.timestamp + _config.compoundInterval));
+        }
+
+        emit KeelTriggerExecuted(requestId, compounded, nextRequestId);
+    }
+
+    /// @notice Self-call target used by `trigger` so a failing compound can be caught.
+    function compoundFromTrigger() external nonReentrant {
+        if (msg.sender != address(this)) revert OnlySelf();
+        _syncRevenue();
+        _settleCommission();
+        _compoundInternal();
+    }
+
+    /// @dev Schedules the next trigger if the fee is affordable. Never reverts the caller.
+    function _tryArmNext(uint64 executeAfter) internal returns (uint256 requestId) {
+        uint256 fee = IFlapTriggerService(triggerService).getFee();
+        if (spendableQuote() < fee) return 0;
+
+        try IFlapTriggerService(triggerService).requestTrigger{value: fee}(executeAfter) returns (uint256 id) {
+            accountedQuote -= fee;
+            emit KeelTriggerArmed(id, executeAfter, fee);
+            return id;
+        } catch {
+            return 0;
+        }
+    }
+
+    /// @dev Fee required by the Trigger Service, or 0 when automation is disabled/unreadable.
+    function _triggerFee() internal view returns (uint256) {
+        if (triggerService == address(0) || _config.compoundInterval == 0) return 0;
+
+        (bool ok, bytes memory data) = triggerService.staticcall(abi.encodeCall(IFlapTriggerService.getFee, ()));
+        if (!ok || data.length < 32) return 0;
+        return abi.decode(data, (uint256));
     }
 
     // ─────────────────────────────────────────────────────────────────────────

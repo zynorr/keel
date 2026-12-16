@@ -30,7 +30,7 @@ contract KeelEngineTest is Test {
         pair = new MockPair(WBNB, address(token));
         pair.setReserves(1e18, 1000e18); // 0.001 BNB per token
 
-        factory = new KeelVaultFactory(FEE_RECEIVER, address(router), address(0), address(0));
+        factory = new KeelVaultFactory(FEE_RECEIVER, address(router), address(0));
 
         vm.prank(VAULT_PORTAL);
         vault = KeelVault(payable(factory.newVault(address(token), address(0), address(this), abi.encode(_cfg()))));

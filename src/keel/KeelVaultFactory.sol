@@ -48,20 +48,16 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
     /// @notice Flap Trigger Service wired into every vault (may be address(0)).
     address public immutable triggerService;
 
-    /// @notice Flap VaultEx wired into every vault (may be address(0)).
-    address public immutable vaultEx;
-
     modifier onlyGuardian() {
         if (msg.sender != _getGuardian()) revert OnlyGuardian();
         _;
     }
 
-    constructor(address feeReceiver_, address router_, address triggerService_, address vaultEx_) {
+    constructor(address feeReceiver_, address router_, address triggerService_) {
         if (feeReceiver_ == address(0) || router_ == address(0)) revert InvalidFeeReceiver();
         feeReceiver = feeReceiver_;
         router = router_;
         triggerService = triggerService_;
-        vaultEx = vaultEx_;
 
         KeelVault implementation = new KeelVault();
         beacon = address(new UpgradeableBeacon(address(implementation)));
@@ -89,7 +85,7 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
                 beacon,
                 abi.encodeCall(
                     KeelVault.initialize,
-                    (taxToken, quoteToken, address(this), router, triggerService, vaultEx, cfg)
+                    (taxToken, quoteToken, address(this), router, triggerService, cfg)
                 )
             )
         );
