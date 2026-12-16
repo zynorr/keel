@@ -104,7 +104,9 @@ forge script script/DeployKeelFork.s.sol --rpc-url http://127.0.0.1:8545 --broad
 Then, in the template checkout:
 
 ```powershell
-Copy-Item -Recurse ui/keel-vault references/flap-vault-component-template/src/vaults/keel-vault
+$dst = "references/flap-vault-component-template/src/vaults/keel-vault"
+New-Item -ItemType Directory -Force $dst | Out-Null
+Copy-Item ui/keel-vault/Component.tsx,ui/keel-vault/VaultABI.ts,ui/keel-vault/i18n.json,ui/keel-vault/manifest.json $dst
 cd references/flap-vault-component-template
 corepack yarn install
 corepack yarn vault:register keel-vault

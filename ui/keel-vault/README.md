@@ -31,8 +31,10 @@ These are **not mainnet deployments**. Before Workbench submission, replace `fac
 ## Validate with the official template
 
 ```powershell
-# copy this package into the official template checkout
-Copy-Item -Recurse ui/keel-vault references/flap-vault-component-template/src/vaults/keel-vault
+# copy only the four core files into the template
+$dst = "references/flap-vault-component-template/src/vaults/keel-vault"
+New-Item -ItemType Directory -Force $dst | Out-Null
+Copy-Item ui/keel-vault/Component.tsx,ui/keel-vault/VaultABI.ts,ui/keel-vault/i18n.json,ui/keel-vault/manifest.json $dst
 
 cd references/flap-vault-component-template
 corepack yarn install
