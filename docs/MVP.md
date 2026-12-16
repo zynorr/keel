@@ -50,14 +50,16 @@
 9. Factory mints a vault only when called by the chain's VaultPortal, native quote, valid config.
 10. Beacon upgrade authority is the factory, and only the Guardian can call factory upgrade/lock.
 
-## Test matrix (46 passing)
+## Test matrix (46 unit + 3 fork)
 
 | Suite | Coverage |
 |---|---|
 | `KeelCore.t.sol` | launch, validation, schema, accounting, commission formulas (1/3/10%), failed tax read retry, claim, pause, config bounds, Guardian upgrade/lock, fee receiver |
 | `KeelEngine.t.sol` | graduation gate, min compound, buy math, slippage revert, partial/full liquidity, LP burn accounting, dip burn, views |
 | `KeelTrigger.t.sol` | arm/fee accounting, not-configured, below-fee, only-service callback, compound + re-arm, paused behavior, self-call guard |
-| `KeelFork.t.sol` | BSC fork wiring smoke test (skips without `BSC_RPC_URL`) |
+| `KeelFork.t.sol` | **full real-path fork**: real VaultPortal launch with Keel factory, real Tax Token V3 vanity 7777, real curve buy, real `TaxProcessor.dispatch`, revenue + commission, Guardian pause. Requires `BSC_RPC_URL`. |
+
+Fork suite: **3 passed** on BSC block ~139.65M (`forge test --match-contract KeelFork -vv`).
 
 ## Deploy
 

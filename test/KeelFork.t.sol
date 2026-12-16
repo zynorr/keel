@@ -1,50 +1,122 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {Test} from "forge-std/Test.sol";
+import {FlapBSCFixture} from "./FlapBSCFixture.sol";
 import {KeelVaultFactory} from "../src/keel/KeelVaultFactory.sol";
 import {KeelVault} from "../src/keel/KeelVault.sol";
 import {KeelConfig} from "../src/keel/KeelTypes.sol";
+import {IPancakeV2Router02} from "../src/keel/interfaces/IPancakeV2.sol";
+import {IPortalLensLike} from "../src/keel/interfaces/IPortalLensLike.sol";
+import {IPortalTypes} from "../src/flap/IPortal.sol";
+import {IVaultPortalTypes} from "../src/flap/IVaultPortal.sol";
 
-/// @notice Fork smoke test. Runs only when BSC_RPC_URL is set.
-/// @dev Verifies factory wiring against a real BSC fork. Full launch-flow fork tests
-///      (real VaultPortal + tax token) are the next step after the audit submission.
-contract KeelForkTest is Test {
-    address constant VAULT_PORTAL = 0x90497450f2a706f1951b5bdda52B4E5d16f34C06;
-    address constant BSC_ROUTER = 0x10ED43C718714eb63d5aA57B78B54704E256024E;
-    address constant BSC_TRIGGER = 0xcf4EE25035CF883895110f367F5BA8172416a7F9;
+/// @notice Full-path fork test against real BSC contracts:
+///         real VaultPortal → real Tax Token V3 (vanity 7777) → KeelVault → real curve buy →
+///         real TaxProcessor.dispatch → Keel revenue + commission.
+/// @dev Requires BSC_RPC_URL. Run:
+///        $env:BSC_RPC_URL="https://bsc-dataseed.binance.org"
+///        forge test --match-contract KeelFork -vvv
+contract KeelForkTest is FlapBSCFixture {
+    address constant KEEL_ROUTER = 0x10ED43C718714eb63d5aA57B78B54704E256024E;
+    address constant WBNB = 0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c;
+    address constant FEE_RECEIVER = address(0xFEE);
 
-    function test_fork_factoryWiring() public {
-        string memory rpc = vm.envOr("BSC_RPC_URL", string(""));
-        if (bytes(rpc).length == 0) {
+    KeelVaultFactory factory;
+    KeelVault vault;
+    address token;
+
+    function setUp() public {
+        if (bytes(vm.envOr("BSC_RPC_URL", string(""))).length == 0) {
             vm.skip(true);
             return;
         }
-        vm.createSelectFork(rpc);
-        assertEq(block.chainid, 56);
 
-        KeelVaultFactory factory = new KeelVaultFactory(address(0xFEE), BSC_ROUTER, BSC_TRIGGER);
-        assertEq(factory.router(), BSC_ROUTER);
-        assertEq(factory.triggerService(), BSC_TRIGGER);
-        assertEq(factory.factorySpecVersion(), "v2.4");
-        assertTrue(factory.isQuoteTokenSupported(address(0)));
-        assertFalse(factory.isQuoteTokenSupported(0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c));
+        _forkBSCMainnet();
 
-        KeelConfig memory cfg = KeelConfig({
+        // No-guesswork: verify the router we wire actually is Pancake V2 on this fork.
+        assertEq(IPancakeV2Router02(KEEL_ROUTER).WETH(), WBNB, "router/WBNB mismatch");
+
+        factory = new KeelVaultFactory(FEE_RECEIVER, KEEL_ROUTER, FLAP_TRIGGER_SERVICE);
+
+        (bytes32 salt, address predicted) = _findLaunchableSalt();
+        IVaultPortalTypes.NewTokenV6WithVaultParams memory params =
+            _buildV3TaxTokenParams("Keel Fork Token", "KEEL", salt, address(factory), abi.encode(_cfg()));
+
+        vm.deal(address(this), 100 ether);
+        token = vaultPortal.newTokenV6WithVault{value: params.quoteAmt}(params);
+        assertEq(token, predicted, "launched token must match the predicted vanity address");
+
+        IVaultPortalTypes.VaultInfo memory info = vaultPortal.getVault(token);
+        assertEq(info.vaultFactory, address(factory), "vault factory mismatch");
+        vault = KeelVault(payable(info.vault));
+
+        assertEq(vault.taxToken(), token, "tax token mismatch");
+        assertEq(vault.vaultQuoteToken(), address(0), "quote token mismatch");
+        assertEq(vault.router(), KEEL_ROUTER, "router mismatch");
+    }
+
+    function _cfg() internal pure returns (KeelConfig memory) {
+        return KeelConfig({
             minCompoundQuote: 0.01 ether,
             maxSlippageBps: 300,
             dipThresholdBps: 1_000,
             dipBurnBps: 5_000,
             compoundInterval: 3_600
         });
+    }
 
-        vm.prank(VAULT_PORTAL);
-        KeelVault vault =
-            KeelVault(payable(factory.newVault(address(0xBEEF), address(0), address(this), abi.encode(cfg))));
+    /// @dev Finds a 7777 salt that is neither salt-locked nor already staged on the fork.
+    function _findLaunchableSalt() internal returns (bytes32 salt, address predicted) {
+        for (uint256 i = 0; i < 10; i++) {
+            salt = _findVanitySalt(VanityType.VANITY_7777, TOKEN_IMPL_TAXED_V3, PORTAL);
+            predicted = _predictAddress(TOKEN_IMPL_TAXED_V3, salt, PORTAL);
 
+            IPortalTypes.SaltLockEntry memory lock = portal.getSaltLock(salt);
+            (bool known, uint8 status) = _tokenStatus(predicted);
+
+            // Unknown (revert = TokenNotFound) or explicitly Invalid both mean available.
+            if (lock.locker == address(0) && (!known || status == 0)) return (salt, predicted);
+        }
+        revert("KeelFork: no launchable salt");
+    }
+
+    /// @dev `getTokenV8Safe` reverts with TokenNotFound for unknown tokens; treat that as absent.
+    function _tokenStatus(address token_) internal view returns (bool known, uint8 status) {
+        (bool ok, bytes memory data) =
+            PORTAL.staticcall(abi.encodeWithSelector(IPortalLensLike.getTokenV8Safe.selector, token_));
+        if (!ok || data.length < 32) return (false, 0);
+        return (true, abi.decode(data, (uint8)));
+    }
+
+    function test_fork_launchAcceptedByRealVaultPortal() public view {
+        // setUp already launched; this documents the key integration guarantee.
+        IVaultPortalTypes.VaultInfo memory info = vaultPortal.getVault(token);
+        assertEq(info.vault, address(vault));
+        assertEq(info.vaultFactory, address(factory));
         assertEq(vault.factory(), address(factory));
-        assertEq(vault.router(), BSC_ROUTER);
-        assertEq(vault.triggerService(), BSC_TRIGGER);
-        assertEq(vault.vaultQuoteToken(), address(0));
+    }
+
+    function test_fork_curveBuyDispatchesTaxToVault() public {
+        _buyOnBC(token, 1 ether);
+
+        uint256 pending = _pendingMarketBalance(token);
+        assertGt(pending, 0, "pre-bond tax must accrue before dispatch");
+
+        _dispatchTax(token);
+
+        assertGt(vault.accountedQuote(), 0, "vault recognized revenue");
+        assertEq(vault.uncommissionedRevenue(), vault.accountedQuote(), "all revenue pending commission");
+
+        vault.syncCommission();
+
+        assertGt(vault.cachedTaxRateBps(), 0, "real tax rate read");
+        assertGt(vault.commissionAccrued(), 0, "commission split");
+        assertLe(vault.commissionAccrued(), vault.accountedQuote(), "lien invariant");
+    }
+
+    function test_fork_vaultPauseGuardianOnly() public {
+        vm.prank(address(0xBAD));
+        vm.expectRevert(KeelVault.OnlyGuardian.selector);
+        vault.pause();
     }
 }
