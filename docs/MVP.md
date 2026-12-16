@@ -115,6 +115,43 @@ corepack yarn vault:check keel-vault
 corepack yarn vault:e2e keel-vault --chain 56
 ```
 
+## Testnet deployment
+
+Testnet factory deployment is prepared and **blocked only on faucet gas**.
+
+| Item | Value |
+|---|---|
+| Deployer (fresh, key in gitignored `.env.testnet`) | `0xB614216dd4011f6df354dE3e3f5793eA0263Bd54` |
+| Required | ~0.05 tBNB |
+| Faucets | https://www.bnbchain.org/en/testnet-faucet · https://testnet.bnbchain.org/faucet-smart |
+| Verified Pancake V2 testnet router | `0x9Ac64Cc6e4415144C455BD8E4837Fea55603e5c3` (`WETH()` = `0xae13…a7cd`) |
+| Testnet VaultPortal | `0x027e3704fC5C16522e9393d04C60A3ac5c0d775f` |
+| Testnet Tax Token V3 impl | `0xE6Ff967a887084c16D0fD71548CF709542cc1557` |
+| Testnet Trigger Service | `0x560E9830926C9e0EB98a59c6b9902383Fc0D9Eb2` |
+
+After funding:
+
+```powershell
+# load .env.testnet into the shell (do not commit it)
+Get-Content .env.testnet | ForEach-Object {
+  if ($_ -match '^([^#=]+)=(.*)$') { Set-Item -Path ("Env:" + $matches[1]) -Value $matches[2] }
+}
+forge script script/DeployKeelTestnet.s.sol `
+  --rpc-url $env:BSC_TESTNET_RPC_URL --private-key $env:PRIVATE_KEY --broadcast --slow
+
+# rewrite ui/keel-vault/manifest.json to chain 97 + the deployed factory + public test CA
+node scripts/set-keel-testnet-binding.mjs
+
+# validate on testnet
+$env:VAULT_CHECK_RPC_97=$env:BSC_TESTNET_RPC_URL
+cd references/flap-vault-component-template
+# copy four core files, register, then:
+corepack yarn vault:check keel-vault
+corepack yarn vault:e2e keel-vault --chain 97
+corepack yarn vault:package keel-vault
+corepack yarn vault:verify-package dist/keel-vault.zip
+```
+
 ## Mainnet readiness checklist
 
 - [x] Full unit suite green
