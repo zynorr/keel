@@ -25,7 +25,7 @@ contract KeelCoreTest is Test {
 
     function setUp() public {
         vm.chainId(56);
-        factory = new KeelVaultFactory(FEE_RECEIVER);
+        factory = new KeelVaultFactory(FEE_RECEIVER, address(0xA11CE), address(0), address(0));
         vm.deal(address(this), 1_000 ether);
     }
 
@@ -334,12 +334,16 @@ contract KeelCoreTest is Test {
         KeelVault vault = _launch();
         VaultUISchema memory schema = vault.vaultUISchema();
         assertEq(schema.vaultType, "KeelVault");
-        assertEq(schema.methods.length, 4);
+        assertEq(schema.methods.length, 9);
         assertEq(schema.methods[0].name, "spendableQuote");
         assertEq(schema.methods[1].name, "commissionAccrued");
         assertEq(schema.methods[2].name, "sync");
         assertEq(schema.methods[3].name, "syncCommission");
+        assertEq(schema.methods[7].name, "compound");
+        assertEq(schema.methods[8].name, "addLiquidity");
         assertTrue(schema.methods[2].isWriteMethod);
         assertTrue(schema.methods[3].isWriteMethod);
+        assertTrue(schema.methods[7].isWriteMethod);
+        assertTrue(schema.methods[8].isWriteMethod);
     }
 }

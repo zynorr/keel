@@ -4,8 +4,11 @@ pragma solidity ^0.8.26;
 import {VaultBaseV3} from "../flap/VaultBaseV3.sol";
 import {VaultUISchema, VaultMethodSchema, FieldDescriptor, ApproveAction} from "../flap/IVaultSchemasV1.sol";
 import {IFlapTaxTokenV3} from "../flap/IFlapTaxTokenV3.sol";
+import {IPortalTypes} from "../flap/IPortal.sol";
 import {KeelConfig} from "./KeelTypes.sol";
 import {IKeeVaultFactory} from "./interfaces/IKeeVaultFactory.sol";
+import {IPancakeV2Router02, IPancakeV2Pair} from "./interfaces/IPancakeV2.sol";
+import {IPortalLensLike} from "./interfaces/IPortalLensLike.sol";
 import {IERC20} from "@openzeppelin/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/token/ERC20/utils/SafeERC20.sol";
 import {Initializable} from "@openzeppelin-contracts-upgradeable/proxy/utils/Initializable.sol";
@@ -43,6 +46,13 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     error TransferFailed();
     error InvalidConfig();
     error ContractPaused();
+    error NotMigrated();
+    error BelowMinCompound();
+    error NothingPending();
+    error BadPool();
+    error SwapFailed();
+    error LiquidityFailed();
+    error NotConfigured();
 
     // ── Events ───────────────────────────────────────────────────────────────
     event KeelRevenueRecognized(uint256 newRevenue, uint256 accountedTotal);
@@ -50,6 +60,8 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     event KeelCommissionClaimed(address indexed receiver, uint256 amount);
     event KeelConfigUpdated(KeelConfig config);
     event KeelPauseChanged(bool paused);
+    event KeelCompounded(uint256 quoteSpent, uint256 tokensReceived, uint256 tokensBurned);
+    event KeelLpAdded(uint256 tokensUsed, uint256 quoteUsed, uint256 liquidityBurned);
 
     // ── Immutable-per-vault wiring ───────────────────────────────────────────
     /// @notice The tax token this vault serves (recorded at launch; predicted address).
@@ -83,6 +95,41 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     /// @notice Guardian pause switch for the compounding engine. Accounting never pauses.
     bool public paused;
 
+    // ── External wiring (set once at initialization) ─────────────────────────
+    /// @notice PancakeSwap V2 router used for buys and liquidity adds.
+    address public router;
+
+    /// @notice Flap Trigger Service (address(0) = automation disabled).
+    address public triggerService;
+
+    /// @notice Flap VaultEx (address(0) = VaultEx path disabled).
+    address public vaultEx;
+
+    // ── Engine state (appended after the accounting layout) ───────────────────
+    /// @notice Tokens bought by `compound()` and awaiting pairing in `addLiquidity()`.
+    uint256 public pendingToken;
+
+    /// @notice Cumulative quote spent on buys.
+    uint256 public cumulativeQuoteSpent;
+
+    /// @notice Cumulative tokens received from buys (before burns).
+    uint256 public cumulativeTokenBought;
+
+    /// @notice Cumulative quote paired into PancakeSwap liquidity.
+    uint256 public quoteToLp;
+
+    /// @notice Cumulative LP units burned (sent to the dead address by the router).
+    uint256 public lpBurned;
+
+    /// @notice Timestamp of the last successful compound.
+    uint256 public lastCompound;
+
+    /// @dev LP is sent here by the router; it is permanently unrecoverable.
+    address public constant DEAD = 0x000000000000000000000000000000000000dEaD;
+
+    /// @dev Router deadline cushion for buys and liquidity adds.
+    uint256 public constant SWAP_DEADLINE = 300;
+
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
         _disableInitializers();
@@ -93,11 +140,16 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     /// @param quoteToken_ The launch quote token; address(0) = native.
     /// @param factory_ The Keel factory (supplies `feeReceiver()`).
     /// @param cfg Engine configuration; see {KeelConfig}.
-    function initialize(address taxToken_, address quoteToken_, address factory_, KeelConfig calldata cfg)
-        external
-        initializer
-    {
-        if (taxToken_ == address(0) || factory_ == address(0)) revert InvalidConfig();
+    function initialize(
+        address taxToken_,
+        address quoteToken_,
+        address factory_,
+        address router_,
+        address triggerService_,
+        address vaultEx_,
+        KeelConfig calldata cfg
+    ) external initializer {
+        if (taxToken_ == address(0) || factory_ == address(0) || router_ == address(0)) revert InvalidConfig();
         if (!_validConfig(cfg)) revert InvalidConfig();
 
         __ReentrancyGuard_init();
@@ -105,6 +157,9 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
         taxToken = taxToken_;
         _quoteToken = quoteToken_;
         factory = factory_;
+        router = router_;
+        triggerService = triggerService_;
+        vaultEx = vaultEx_;
         _config = cfg;
     }
 
@@ -214,6 +269,191 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Compounding engine
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Buy the token with spendable quote. Permissionless; graduation required.
+    /// @dev Revenue is recognized and commission split first, so the keeper always
+    ///      operates on the same numbers the UI shows.
+    function compound() external nonReentrant {
+        _syncRevenue();
+        _settleCommission();
+        _compoundInternal();
+    }
+
+    /// @dev Core buy logic. The token must be DEX-listed (status 4) and the pool known.
+    function _compoundInternal() internal {
+        if (paused) revert ContractPaused();
+
+        (uint8 status, address pool) = _tokenState();
+        if (status != 4 || pool == address(0)) revert NotMigrated();
+
+        uint256 quote = spendableQuote();
+        if (quote < _config.minCompoundQuote) revert BelowMinCompound();
+
+        address token = taxToken;
+        address weth = IPancakeV2Router02(router).WETH();
+
+        address[] memory path = new address[](2);
+        path[0] = weth;
+        path[1] = token;
+
+        uint256[] memory amounts = IPancakeV2Router02(router).getAmountsOut(quote, path);
+        if (amounts.length != 2 || amounts[1] == 0) revert SwapFailed();
+
+        uint256 minOut = (amounts[1] * (10_000 - _config.maxSlippageBps)) / 10_000;
+
+        // Average cost BEFORE this buy decides whether this is a dip.
+        uint256 avg = _averageCost();
+        uint256 spotPrice = _price(pool);
+
+        uint256 beforeBalance = IERC20(token).balanceOf(address(this));
+        IPancakeV2Router02(router).swapExactETHForTokensSupportingFeeOnTransferTokens{value: quote}(
+            minOut, path, address(this), block.timestamp + SWAP_DEADLINE
+        );
+        uint256 received = IERC20(token).balanceOf(address(this)) - beforeBalance;
+        if (received == 0) revert SwapFailed();
+
+        // Every outflow decrements the baseline in the same transaction.
+        accountedQuote -= quote;
+        cumulativeQuoteSpent += quote;
+        cumulativeTokenBought += received;
+        lastCompound = block.timestamp;
+
+        uint256 burnAmount;
+        if (avg > 0 && spotPrice > 0 && spotPrice * 10_000 < avg * (10_000 - _config.dipThresholdBps)) {
+            burnAmount = (received * _config.dipBurnBps) / 10_000;
+        }
+
+        if (burnAmount > 0) {
+            pendingToken += received - burnAmount;
+            IERC20(token).safeTransfer(DEAD, burnAmount);
+        } else {
+            pendingToken += received;
+        }
+
+        emit KeelCompounded(quote, received, burnAmount);
+    }
+
+    /// @notice Pair pending tokens with spendable quote into the PancakeSwap pool and burn the LP.
+    /// @dev Permissionless. Uses the current reserve ratio, so it can be called by anyone after
+    ///      a compound without giving the caller any advantage.
+    function addLiquidity() external nonReentrant {
+        _syncRevenue();
+        _settleCommission();
+        if (paused) revert ContractPaused();
+
+        uint256 tokens = pendingToken;
+        if (tokens == 0) revert NothingPending();
+
+        (uint8 status, address pool) = _tokenState();
+        if (status != 4 || pool == address(0)) revert NotMigrated();
+
+        uint256 quote = spendableQuote();
+        if (quote == 0) revert BelowMinCompound();
+
+        (uint256 tokenAmount, uint256 quoteAmount) = _quoteForLiquidity(pool, tokens, quote);
+        if (tokenAmount == 0 || quoteAmount == 0) revert LiquidityFailed();
+
+        (uint256 usedToken, uint256 actualQuoteSpent, uint256 liquidity) =
+            _addLiquidityToRouter(taxToken, tokenAmount, quoteAmount);
+        if (usedToken == 0 || liquidity == 0 || actualQuoteSpent == 0) revert LiquidityFailed();
+
+        pendingToken = tokens - usedToken;
+        accountedQuote -= actualQuoteSpent;
+        quoteToLp += actualQuoteSpent;
+        lpBurned += liquidity;
+
+        emit KeelLpAdded(usedToken, actualQuoteSpent, liquidity);
+    }
+
+    /// @dev Chooses the token/quote amounts that match the pool's current reserve ratio.
+    function _quoteForLiquidity(address pool, uint256 tokens, uint256 quote)
+        internal
+        view
+        returns (uint256 tokenAmount, uint256 quoteAmount)
+    {
+        (uint256 tokenReserve, uint256 quoteReserve) = _reserves(pool);
+        if (tokenReserve == 0 || quoteReserve == 0) revert BadPool();
+
+        uint256 desiredQuote = (tokens * quoteReserve) / tokenReserve;
+        if (quote >= desiredQuote) {
+            return (tokens, desiredQuote);
+        }
+        return ((quote * tokenReserve) / quoteReserve, quote);
+    }
+
+    /// @dev Approves, adds liquidity, resets the approval, and measures the actual quote spent.
+    function _addLiquidityToRouter(address token, uint256 tokenAmount, uint256 quoteAmount)
+        internal
+        returns (uint256 usedToken, uint256 quoteSpent, uint256 liquidity)
+    {
+        uint256 minToken = (tokenAmount * (10_000 - _config.maxSlippageBps)) / 10_000;
+        uint256 minQuote = (quoteAmount * (10_000 - _config.maxSlippageBps)) / 10_000;
+
+        IERC20(token).forceApprove(router, tokenAmount);
+
+        uint256 balanceBefore = address(this).balance;
+        (usedToken,, liquidity) = IPancakeV2Router02(router).addLiquidityETH{value: quoteAmount}(
+            token, tokenAmount, minToken, minQuote, DEAD, block.timestamp + SWAP_DEADLINE
+        );
+        uint256 balanceAfter = address(this).balance;
+
+        IERC20(token).forceApprove(router, 0);
+
+        quoteSpent = balanceBefore > balanceAfter ? balanceBefore - balanceAfter : 0;
+    }
+
+    // ── Engine views ─────────────────────────────────────────────────────────
+
+    /// @notice Average quote paid per token across all compounds (1e18 fixed point).
+    function averageCost() public view returns (uint256) {
+        return _averageCost();
+    }
+
+    /// @notice Current pool price in quote per token (1e18 fixed point). 0 when not migrated.
+    function price() public view returns (uint256) {
+        (, address pool) = _tokenState();
+        if (pool == address(0)) return 0;
+        return _price(pool);
+    }
+
+    /// @notice Quote spent on liquidity + quote locked in pending tokens at the current price.
+    function polValueQuote() public view returns (uint256) {
+        uint256 pending = pendingToken;
+        if (pending == 0) return quoteToLp;
+        uint256 p = price();
+        return quoteToLp + (p == 0 ? 0 : (pending * p) / 1e18);
+    }
+
+    // ── Internal helpers ─────────────────────────────────────────────────────
+
+    function _averageCost() internal view returns (uint256) {
+        uint256 bought = cumulativeTokenBought;
+        return bought == 0 ? 0 : (cumulativeQuoteSpent * 1e18) / bought;
+    }
+
+    function _tokenState() internal view returns (uint8 status, address pool) {
+        IPortalTypes.TokenStateV8Safe memory state = IPortalLensLike(_getPortal()).getTokenV8Safe(taxToken);
+        return (state.status, state.pool);
+    }
+
+    function _price(address pool) internal view returns (uint256) {
+        (uint256 tokenReserve, uint256 quoteReserve) = _reserves(pool);
+        if (tokenReserve == 0) return 0;
+        return (quoteReserve * 1e18) / tokenReserve;
+    }
+
+    function _reserves(address pool) internal view returns (uint256 tokenReserve, uint256 quoteReserve) {
+        IPancakeV2Pair pair = IPancakeV2Pair(pool);
+        (uint112 reserve0, uint112 reserve1,) = pair.getReserves();
+        if (pair.token0() == taxToken) {
+            return (uint256(reserve0), uint256(reserve1));
+        }
+        return (uint256(reserve1), uint256(reserve0));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Views
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -293,7 +533,7 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
         schema.vaultType = "KeelVault";
         schema.description = unicode"Turns a tax token's trading tax into permanent PancakeSwap liquidity it owns. After graduation, keepers compound: buy the token, pair it with quote, burn the LP. / 将交易税转化为永久拥有的 PancakeSwap 流动性。";
 
-        schema.methods = new VaultMethodSchema[](4);
+        schema.methods = new VaultMethodSchema[](9);
 
         schema.methods[0].name = "spendableQuote";
         schema.methods[0].description = unicode"Quote available to the compounding engine (excluding commission). / 可用于复投的报价币（不含佣金）。";
@@ -322,5 +562,40 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable {
         schema.methods[3].outputs = new FieldDescriptor[](0);
         schema.methods[3].approvals = new ApproveAction[](0);
         schema.methods[3].isWriteMethod = true;
+
+        schema.methods[4].name = "pendingToken";
+        schema.methods[4].description = unicode"Tokens bought and awaiting pairing into liquidity. / 已买入、等待注入流动性的代币。";
+        schema.methods[4].inputs = new FieldDescriptor[](0);
+        schema.methods[4].outputs = new FieldDescriptor[](1);
+        schema.methods[4].outputs[0] = FieldDescriptor("pending", "uint256", "Pending tokens", 18);
+        schema.methods[4].approvals = new ApproveAction[](0);
+
+        schema.methods[5].name = "averageCost";
+        schema.methods[5].description = unicode"Average quote paid per token across compounds. / 历次复投的平均成本。";
+        schema.methods[5].inputs = new FieldDescriptor[](0);
+        schema.methods[5].outputs = new FieldDescriptor[](1);
+        schema.methods[5].outputs[0] = FieldDescriptor("cost", "uint256", "Average cost (quote per token)", 18);
+        schema.methods[5].approvals = new ApproveAction[](0);
+
+        schema.methods[6].name = "price";
+        schema.methods[6].description = unicode"Current pool price in quote per token. / 当前池价（每枚代币的报价币价格）。";
+        schema.methods[6].inputs = new FieldDescriptor[](0);
+        schema.methods[6].outputs = new FieldDescriptor[](1);
+        schema.methods[6].outputs[0] = FieldDescriptor("price", "uint256", "Pool price", 18);
+        schema.methods[6].approvals = new ApproveAction[](0);
+
+        schema.methods[7].name = "compound";
+        schema.methods[7].description = unicode"Buy the token with spendable tax revenue. Requires graduation. / 用可支配税收买入代币，需已毕业到 DEX。";
+        schema.methods[7].inputs = new FieldDescriptor[](0);
+        schema.methods[7].outputs = new FieldDescriptor[](0);
+        schema.methods[7].approvals = new ApproveAction[](0);
+        schema.methods[7].isWriteMethod = true;
+
+        schema.methods[8].name = "addLiquidity";
+        schema.methods[8].description = unicode"Pair pending tokens with quote and burn the LP. / 将待配对的代币与报价币组成 LP 并销毁。";
+        schema.methods[8].inputs = new FieldDescriptor[](0);
+        schema.methods[8].outputs = new FieldDescriptor[](0);
+        schema.methods[8].approvals = new ApproveAction[](0);
+        schema.methods[8].isWriteMethod = true;
     }
 }

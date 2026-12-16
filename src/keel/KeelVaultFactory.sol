@@ -42,14 +42,26 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
     /// @notice Receives the commission accrued by every Keel vault.
     address public feeReceiver;
 
+    /// @notice PancakeSwap V2 router wired into every vault.
+    address public immutable router;
+
+    /// @notice Flap Trigger Service wired into every vault (may be address(0)).
+    address public immutable triggerService;
+
+    /// @notice Flap VaultEx wired into every vault (may be address(0)).
+    address public immutable vaultEx;
+
     modifier onlyGuardian() {
         if (msg.sender != _getGuardian()) revert OnlyGuardian();
         _;
     }
 
-    constructor(address feeReceiver_) {
-        if (feeReceiver_ == address(0)) revert InvalidFeeReceiver();
+    constructor(address feeReceiver_, address router_, address triggerService_, address vaultEx_) {
+        if (feeReceiver_ == address(0) || router_ == address(0)) revert InvalidFeeReceiver();
         feeReceiver = feeReceiver_;
+        router = router_;
+        triggerService = triggerService_;
+        vaultEx = vaultEx_;
 
         KeelVault implementation = new KeelVault();
         beacon = address(new UpgradeableBeacon(address(implementation)));
@@ -73,7 +85,13 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
         if (!_validConfig(cfg)) revert InvalidVaultConfig();
 
         vault = address(
-            new BeaconProxy(beacon, abi.encodeCall(KeelVault.initialize, (taxToken, quoteToken, address(this), cfg)))
+            new BeaconProxy(
+                beacon,
+                abi.encodeCall(
+                    KeelVault.initialize,
+                    (taxToken, quoteToken, address(this), router, triggerService, vaultEx, cfg)
+                )
+            )
         );
 
         emit KeelVaultCreated(taxToken, vault, creator);
@@ -98,7 +116,7 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
     /// @dev Enforced by VaultPortal before the token is created. Mirrors the UI policies.
     function _validateBeforeLaunch(IVaultFactoryValidationV2.LaunchValidationDataV1 memory data)
         internal
-        view
+        pure
         override
         returns (bool success, string memory reason)
     {
