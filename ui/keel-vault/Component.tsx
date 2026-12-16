@@ -181,7 +181,7 @@ export default function KeelVault(_props: VaultComponentProps) {
   }, [context.vaultAddress, sdk]);
 
   useEffect(() => {
-    void loadData().catch((nextError) => setError(handleTxError(nextError)));
+    void loadData().catch(() => setSnapshot(null));
     const timer = window.setInterval(() => {
       void loadData().catch(() => undefined);
     }, 15000);

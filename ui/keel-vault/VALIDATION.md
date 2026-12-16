@@ -10,7 +10,7 @@ Template: `flap-sh/flap-vault-component-template` **v0.1.56 / 1665d13**.
 | `yarn vault:check keel-vault` | ✅ exit 0 |
 | `yarn typecheck` | ✅ 0 errors |
 | `yarn vault:e2e keel-vault --chain 97` | ✅ passed — 12/12 checks, 0 blocking, 0 warnings |
-| `yarn vault:package keel-vault` | ✅ `dist/keel-vault.zip` — 15,233 B, sha256 `26e37eaa094d34bb6e3aaddfcd66820acb7f176cf13aa734fe4aab2235d296d3` |
+| `yarn vault:package keel-vault` | ✅ `dist/keel-vault.zip` — 15,231 B, sha256 `2b9711d6c8ea500e7acc2434affcdbe5db698fd2a4649b47db4eda5fce7cd80b` |
 | `yarn vault:verify-package dist/keel-vault.zip` | ✅ exit 0 |
 
 The submitted ZIP is copied to `ui/keel-vault.zip`.

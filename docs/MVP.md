@@ -84,7 +84,7 @@ Validated against the official template (`flap-sh/flap-vault-component-template`
 | `vault:check keel-vault` | ✅ exit 0 |
 | `yarn typecheck` | ✅ 0 errors |
 | `vault:e2e keel-vault --chain 97` | ✅ 12/12 checks, 0 blocking, 0 warnings |
-| `vault:package keel-vault` | ✅ `ui/keel-vault.zip` (15,233 B) |
+| `vault:package keel-vault` | ✅ `ui/keel-vault.zip` (15,231 B) |
 | `vault:verify-package` | ✅ exit 0 |
 
 The manifest binds the **BSC testnet** deployment:
