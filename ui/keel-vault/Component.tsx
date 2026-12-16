@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Address, VaultComponentProps } from "@/src/sdk";
 import {
@@ -329,7 +330,7 @@ export default function KeelVault(_props: VaultComponentProps) {
   }
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-3">
       <Card>
         <CardHeader className="gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -345,43 +346,26 @@ export default function KeelVault(_props: VaultComponentProps) {
             </p>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-4">
-          <DetailTile
-            label={t("overview.spendable")}
-            value={`${formatBnb(snapshot?.spendable)} ${paymentSymbol}`}
-            tone="primary"
-          />
-          <DetailTile
-            label={t("overview.commission")}
-            value={`${formatBnb(snapshot?.commission)} ${paymentSymbol}`}
-          />
-          <DetailTile
-            label={t("overview.pending")}
-            value={`${formatTokenAmount(snapshot?.pending, snapshot?.tokenDecimals ?? 18, 2)} ${snapshot?.tokenSymbol ?? context.tokenSymbol ?? ""}`}
-          />
-          <DetailTile label={t("overview.polValue")} value={`${formatBnb(snapshot?.polValue)} ${paymentSymbol}`} tone="success" />
-          <DetailTile label={t("overview.quoteToLp")} value={`${formatBnb(snapshot?.quoteToLp)} ${paymentSymbol}`} />
-          <DetailTile label={t("overview.lpBurned")} value={formatBnb(snapshot?.lpBurned)} />
-          <DetailTile
-            label={t("overview.averageCost")}
-            value={`${formatBnb(snapshot?.averageCost, 6)} ${paymentSymbol}`}
-          />
-          <DetailTile label={t("overview.price")} value={`${formatBnb(snapshot?.price, 6)} ${paymentSymbol}`} />
-          <DetailTile
-            label={t("overview.riskStatus")}
-            value={riskLabel}
-            tone={riskTone === "success" ? "success" : "warning"}
-          />
-        </CardContent>
-      </Card>
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <DetailTile
+              label={t("overview.spendable")}
+              value={`${formatBnb(snapshot?.spendable)} ${paymentSymbol}`}
+              tone="primary"
+            />
+            <DetailTile
+              label={t("overview.pending")}
+              value={`${formatTokenAmount(snapshot?.pending, snapshot?.tokenDecimals ?? 18, 2)} ${snapshot?.tokenSymbol ?? context.tokenSymbol ?? ""}`}
+            />
+            <DetailTile label={t("overview.polValue")} value={`${formatBnb(snapshot?.polValue)} ${paymentSymbol}`} tone="success" />
+            <DetailTile
+              label={t("overview.riskStatus")}
+              value={riskLabel}
+              tone={riskTone === "success" ? "success" : "warning"}
+            />
+          </div>
 
-      {riskLevel === null ? <Alert tone="danger">{t("notices.riskMissing")}</Alert> : null}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("sections.actions")}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+          {riskLevel === null ? <Alert tone="danger">{t("notices.riskMissing")}</Alert> : null}
           {wrongNetwork ? (
             <Alert tone="warning">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -404,30 +388,51 @@ export default function KeelVault(_props: VaultComponentProps) {
           {snapshot?.paused ? <Alert tone="warning">{t("notices.paused")}</Alert> : null}
           {!context.vaultAddress ? <Alert tone="danger">{t("errors.noVault")}</Alert> : null}
           {error ? <Alert tone="danger">{error}</Alert> : null}
-          <div className="flex flex-wrap gap-2">
-            <TxButton
-              idleLabel={t("actions.compound")}
-              state={buttonState("compound")}
-              onClick={() => void handleCompound()}
-              disabled={Boolean(stageError()) || Boolean(snapshot?.paused)}
-            />
-            <TxButton
-              idleLabel={t("actions.addLiquidity")}
-              state={buttonState("add-liquidity")}
-              onClick={() => void handleAddLiquidity()}
-              disabled={Boolean(stageError()) || Boolean(snapshot?.paused)}
-              variant="secondary"
-            />
-            <TxButton
-              idleLabel={t("actions.sync")}
-              state={buttonState("sync")}
-              onClick={() => void handleSync()}
-              disabled={Boolean(walletError())}
-              variant="secondary"
-            />
+
+          <div className="space-y-2 rounded-[6px] border border-white/10 bg-black/20 p-3">
+            <div className="text-sm font-semibold text-white">{t("sections.actions")}</div>
+            <div className="flex flex-wrap gap-2">
+              <TxButton
+                idleLabel={t("actions.compound")}
+                state={buttonState("compound")}
+                onClick={() => void handleCompound()}
+                disabled={Boolean(stageError()) || Boolean(snapshot?.paused)}
+              />
+              <TxButton
+                idleLabel={t("actions.addLiquidity")}
+                state={buttonState("add-liquidity")}
+                onClick={() => void handleAddLiquidity()}
+                disabled={Boolean(stageError()) || Boolean(snapshot?.paused)}
+                variant="secondary"
+              />
+              <TxButton
+                idleLabel={t("actions.sync")}
+                state={buttonState("sync")}
+                onClick={() => void handleSync()}
+                disabled={Boolean(walletError())}
+                variant="secondary"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-[#84888C] md:grid-cols-4">
+            <Fact label={t("overview.commission")} value={`${formatBnb(snapshot?.commission)} ${paymentSymbol}`} />
+            <Fact label={t("overview.quoteToLp")} value={`${formatBnb(snapshot?.quoteToLp)} ${paymentSymbol}`} />
+            <Fact label={t("overview.lpBurned")} value={formatBnb(snapshot?.lpBurned)} />
+            <Fact label={t("overview.averageCost")} value={`${formatBnb(snapshot?.averageCost, 6)} ${paymentSymbol}`} />
+            <Fact label={t("overview.price")} value={`${formatBnb(snapshot?.price, 6)} ${paymentSymbol}`} />
           </div>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2 rounded border border-white/5 px-2 py-1">
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="shrink-0 font-medium text-white/80">{value}</span>
     </div>
   );
 }

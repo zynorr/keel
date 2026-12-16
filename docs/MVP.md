@@ -83,7 +83,9 @@ Validated against the official template (`flap-sh/flap-vault-component-template`
 |---|---|
 | `vault:check keel-vault` | ✅ exit 0 |
 | `yarn typecheck` | ✅ 0 errors |
-| `vault:e2e keel-vault --chain 56` | see report (12 checks; local fork binding) |
+| `vault:e2e keel-vault --chain 56` | ✅ 12/12 checks, 0 blocking, 0 warnings |
+| `vault:package keel-vault` | ✅ `ui/keel-vault.zip` (15,271 B) |
+| `vault:verify-package` | ✅ exit 0 |
 
 The manifest currently binds the **local Anvil BSC fork** deployment
 (factory `0xe1AA…D2CB`, proof token `0xE8d3…7777`). Replace with the production factory/CA and rerun

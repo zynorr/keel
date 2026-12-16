@@ -21,7 +21,7 @@ The committed manifest currently binds a **local Anvil BSC fork** deployment use
 | Contract | Address |
 |---|---|
 | KeelVaultFactory | `0xe1AAfe462382e8ca01F8E06B42f04e65fE2fD2CB` |
-| Fork proof token (`KEELT`, suffix 7777) | `0xE8d3AbFA0364ac729Cc8b7afc6a56b39e9107777` |
+| Fork proof token (`KEELT`, suffix 7777) | `0xdE1ec8EED4a3f0CEcF6Ccb4Fca73F04f66697777` |
 | KeelVault | `0xcbF5Eb3554203343a90AA13ABfC6ddA6655D05B2` |
 
 These are **not mainnet deployments**. Before Workbench submission, replace `factoryAddress` and
