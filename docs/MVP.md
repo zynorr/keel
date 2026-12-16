@@ -122,7 +122,7 @@ Testnet factory deployment is prepared and **blocked only on faucet gas**.
 | Item | Value |
 |---|---|
 | Deployer (fresh, key in gitignored `.env.testnet`) | `0xB614216dd4011f6df354dE3e3f5793eA0263Bd54` |
-| Required | ~0.05 tBNB |
+| Required | **≥ 0.001 tBNB** — deploy uses 8,840,497 gas × 0.1 gwei minimum = **0.000884 tBNB** |
 | Faucets | https://www.bnbchain.org/en/testnet-faucet · https://testnet.bnbchain.org/faucet-smart |
 | Verified Pancake V2 testnet router | `0x9Ac64Cc6e4415144C455BD8E4837Fea55603e5c3` (`WETH()` = `0xae13…a7cd`) |
 | Testnet VaultPortal | `0x027e3704fC5C16522e9393d04C60A3ac5c0d775f` |
@@ -137,7 +137,8 @@ Get-Content .env.testnet | ForEach-Object {
   if ($_ -match '^([^#=]+)=(.*)$') { Set-Item -Path ("Env:" + $matches[1]) -Value $matches[2] }
 }
 forge script script/DeployKeelTestnet.s.sol `
-  --rpc-url $env:BSC_TESTNET_RPC_URL --private-key $env:PRIVATE_KEY --broadcast --slow
+  --rpc-url $env:BSC_TESTNET_RPC_URL --private-key $env:PRIVATE_KEY --broadcast --slow `
+  --with-gas-price 100000000 --priority-gas-price 100000000
 
 # rewrite ui/keel-vault/manifest.json to chain 97 + the deployed factory + public test CA
 node scripts/set-keel-testnet-binding.mjs
