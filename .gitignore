@@ -32,7 +32,8 @@ test.log
 *.pid
 
 
-deployments/*`n!deployments/testnet.json
+deployments/*
+!deployments/testnet.json
 
 
 *.err
