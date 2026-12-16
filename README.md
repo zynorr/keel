@@ -3,18 +3,36 @@
 **Protocol-owned liquidity vault for Flap tax tokens on BNB Chain.**
 
 Keel is a permissionless Flap Vault Factory. A tax token launched with a Keel vault routes part of
-its trading tax into the vault; after the token graduates to PancakeSwap, Keel converts accumulated
-quote into token + quote liquidity, adds it to the Pancake V2 pair, and **burns the LP** — so every
+its trading tax into the vault; after the token graduates to PancakeSwap, keepers convert accumulated
+quote into token + quote liquidity, add it to the Pancake V2 pair, and **burn the LP** — so every
 launch graduates into a deeper, permanently owned market instead of a one-time buyback candle.
 
-- Winner concept of the Flap Co-Build Development Track research.
-- Built on the official `VaultBaseV3` / `VaultFactoryBaseV2` from `flap-sh/FlapVaultExample`.
-- Native BNB only in v1 (Flap's current V6 vault path); ERC-20 quote + VaultEX path is scaffolded.
+Built on the official `VaultBaseV3` / `VaultFactoryBaseV2` from `flap-sh/FlapVaultExample`.
 
-## Docs
+## Status
 
-- [`docs/REFERENCES.md`](docs/REFERENCES.md) — verified Flap docs, addresses, and hard constraints.
-- [`docs/BUILD.md`](docs/BUILD.md) — toolchain, vendored source commits, status log.
+MVP complete, 46 tests passing. Not audited. Native-BNB quote only in v1.
+
+- Factory: `KeelVaultFactory` (beacon proxy, spec `v2.4`, Guardian-only upgrades)
+- Vault: `KeelVault` (V3 accounting, commission, Pancake engine, dip band, Trigger automation)
+- Explicit deferrals and open questions: [`docs/MVP.md`](docs/MVP.md)
+- Verified Flap references + addresses: [`docs/REFERENCES.md`](docs/REFERENCES.md)
+- Toolchain + vendored commits: [`docs/BUILD.md`](docs/BUILD.md)
+
+## How it works
+
+```
+creator → VaultPortal.newTokenV6WithVault(vaultFactory = Keel, quote = BNB, mktBps ≥ 30%)
+        → KeelVaultFactory deploys BeaconProxy + initializes KeelVault
+taxes   → vault.receive() recognizes revenue (balance delta, light)
+post-graduation
+        → compound():  reserve trigger fee → buy token on Pancake V2 (slippage-capped)
+                       → if price < average cost by dipThreshold: burn dipBurnBps of the buy
+        → addLiquidity(): pair pending tokens + quote at the pool ratio → LP → 0x…dEaD
+automation
+        → Flap Trigger Service calls trigger() → compoundFromTrigger() → re-arm (self-funding)
+fees    → recommended commission accrued to the factory fee receiver, disclosed in description()
+```
 
 ## Quick start
 
@@ -23,15 +41,31 @@ forge build
 forge test -vvv
 ```
 
+Fork smoke test (optional):
+
+```powershell
+$env:BSC_RPC_URL="https://bsc-dataseed.binance.org"
+forge test --match-contract KeelFork -vvv
+```
+
+Deploy:
+
+```powershell
+$env:KEEL_FEE_RECEIVER="0x..."
+forge script script/DeployKeel.s.sol --rpc-url $env:BSC_RPC_URL --broadcast
+```
+
 ## Layout
 
 ```
 src/flap/        vendored Flap interfaces + base contracts (do not edit)
-src/keel/        KeelVaultFactory, KeelVault, external interfaces
-test/            unit tests with mocks (fork tests gated behind BSC_RPC_URL)
-script/          deployment scripts
+src/keel/        KeelVaultFactory, KeelVault, types, external interfaces
+test/            unit tests with mocks; fork test gated behind BSC_RPC_URL
+script/          deployment script
+docs/            references, build manifest, MVP scope + invariants
 ```
 
 ## License
 
 MIT.
+

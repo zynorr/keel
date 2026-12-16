@@ -150,7 +150,9 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable, IT
         address triggerService_,
         KeelConfig calldata cfg
     ) external initializer {
-        if (taxToken_ == address(0) || factory_ == address(0) || router_ == address(0)) revert InvalidConfig();
+        if (taxToken_ == address(0) || factory_ == address(0) || router_ == address(0)) {
+            revert InvalidConfig();
+        }
         if (!_validConfig(cfg)) revert InvalidConfig();
 
         __ReentrancyGuard_init();
@@ -611,68 +613,78 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable, IT
     /// @notice On-chain UI schema for Flap's generic vault page.
     function vaultUISchema() public pure override returns (VaultUISchema memory schema) {
         schema.vaultType = "KeelVault";
-        schema.description = unicode"Turns a tax token's trading tax into permanent PancakeSwap liquidity it owns. After graduation, keepers compound: buy the token, pair it with quote, burn the LP. / 将交易税转化为永久拥有的 PancakeSwap 流动性。";
+        schema.description =
+            unicode"Turns a tax token's trading tax into permanent PancakeSwap liquidity it owns. After graduation, keepers compound: buy the token, pair it with quote, burn the LP. / 将交易税转化为永久拥有的 PancakeSwap 流动性。";
 
         schema.methods = new VaultMethodSchema[](9);
 
         schema.methods[0].name = "spendableQuote";
-        schema.methods[0].description = unicode"Quote available to the compounding engine (excluding commission). / 可用于复投的报价币（不含佣金）。";
+        schema.methods[0].description =
+            unicode"Quote available to the compounding engine (excluding commission). / 可用于复投的报价币（不含佣金）。";
         schema.methods[0].inputs = new FieldDescriptor[](0);
         schema.methods[0].outputs = new FieldDescriptor[](1);
         schema.methods[0].outputs[0] = FieldDescriptor("spendable", "uint256", "Spendable quote", 18);
         schema.methods[0].approvals = new ApproveAction[](0);
 
         schema.methods[1].name = "commissionAccrued";
-        schema.methods[1].description = unicode"Commission accrued to the factory fee receiver. / 已计提给工厂手续费接收方的佣金。";
+        schema.methods[1].description =
+        unicode"Commission accrued to the factory fee receiver. / 已计提给工厂手续费接收方的佣金。";
         schema.methods[1].inputs = new FieldDescriptor[](0);
         schema.methods[1].outputs = new FieldDescriptor[](1);
         schema.methods[1].outputs[0] = FieldDescriptor("accrued", "uint256", "Accrued commission", 18);
         schema.methods[1].approvals = new ApproveAction[](0);
 
         schema.methods[2].name = "sync";
-        schema.methods[2].description = unicode"Recognize revenue that arrived without a wake call. / 手动同步未自动识别的收益。";
+        schema.methods[2].description =
+        unicode"Recognize revenue that arrived without a wake call. / 手动同步未自动识别的收益。";
         schema.methods[2].inputs = new FieldDescriptor[](0);
         schema.methods[2].outputs = new FieldDescriptor[](0);
         schema.methods[2].approvals = new ApproveAction[](0);
         schema.methods[2].isWriteMethod = true;
 
         schema.methods[3].name = "syncCommission";
-        schema.methods[3].description = unicode"Recognize revenue and split the factory commission. / 同步收益并计提工厂佣金。";
+        schema.methods[3].description =
+        unicode"Recognize revenue and split the factory commission. / 同步收益并计提工厂佣金。";
         schema.methods[3].inputs = new FieldDescriptor[](0);
         schema.methods[3].outputs = new FieldDescriptor[](0);
         schema.methods[3].approvals = new ApproveAction[](0);
         schema.methods[3].isWriteMethod = true;
 
         schema.methods[4].name = "pendingToken";
-        schema.methods[4].description = unicode"Tokens bought and awaiting pairing into liquidity. / 已买入、等待注入流动性的代币。";
+        schema.methods[4].description =
+        unicode"Tokens bought and awaiting pairing into liquidity. / 已买入、等待注入流动性的代币。";
         schema.methods[4].inputs = new FieldDescriptor[](0);
         schema.methods[4].outputs = new FieldDescriptor[](1);
         schema.methods[4].outputs[0] = FieldDescriptor("pending", "uint256", "Pending tokens", 18);
         schema.methods[4].approvals = new ApproveAction[](0);
 
         schema.methods[5].name = "averageCost";
-        schema.methods[5].description = unicode"Average quote paid per token across compounds. / 历次复投的平均成本。";
+        schema.methods[5].description =
+        unicode"Average quote paid per token across compounds. / 历次复投的平均成本。";
         schema.methods[5].inputs = new FieldDescriptor[](0);
         schema.methods[5].outputs = new FieldDescriptor[](1);
         schema.methods[5].outputs[0] = FieldDescriptor("cost", "uint256", "Average cost (quote per token)", 18);
         schema.methods[5].approvals = new ApproveAction[](0);
 
         schema.methods[6].name = "price";
-        schema.methods[6].description = unicode"Current pool price in quote per token. / 当前池价（每枚代币的报价币价格）。";
+        schema.methods[6].description =
+        unicode"Current pool price in quote per token. / 当前池价（每枚代币的报价币价格）。";
         schema.methods[6].inputs = new FieldDescriptor[](0);
         schema.methods[6].outputs = new FieldDescriptor[](1);
         schema.methods[6].outputs[0] = FieldDescriptor("price", "uint256", "Pool price", 18);
         schema.methods[6].approvals = new ApproveAction[](0);
 
         schema.methods[7].name = "compound";
-        schema.methods[7].description = unicode"Buy the token with spendable tax revenue. Requires graduation. / 用可支配税收买入代币，需已毕业到 DEX。";
+        schema.methods[7].description =
+            unicode"Buy the token with spendable tax revenue. Requires graduation. / 用可支配税收买入代币，需已毕业到 DEX。";
         schema.methods[7].inputs = new FieldDescriptor[](0);
         schema.methods[7].outputs = new FieldDescriptor[](0);
         schema.methods[7].approvals = new ApproveAction[](0);
         schema.methods[7].isWriteMethod = true;
 
         schema.methods[8].name = "addLiquidity";
-        schema.methods[8].description = unicode"Pair pending tokens with quote and burn the LP. / 将待配对的代币与报价币组成 LP 并销毁。";
+        schema.methods[8].description =
+            unicode"Pair pending tokens with quote and burn the LP. / 将待配对的代币与报价币组成 LP 并销毁。";
         schema.methods[8].inputs = new FieldDescriptor[](0);
         schema.methods[8].outputs = new FieldDescriptor[](0);
         schema.methods[8].approvals = new ApproveAction[](0);

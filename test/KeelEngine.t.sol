@@ -35,9 +35,7 @@ contract KeelEngineTest is Test {
         vm.prank(VAULT_PORTAL);
         vault = KeelVault(payable(factory.newVault(address(token), address(0), address(this), abi.encode(_cfg()))));
 
-        vm.mockCall(
-            address(token), abi.encodeWithSelector(IFlapTaxTokenV3.taxRate.selector), abi.encode(uint16(300))
-        );
+        vm.mockCall(address(token), abi.encodeWithSelector(IFlapTaxTokenV3.taxRate.selector), abi.encode(uint16(300)));
         vm.deal(address(this), 1_000 ether);
         _mockState(4, address(pair));
     }
@@ -74,9 +72,7 @@ contract KeelEngineTest is Test {
             dexId: 0
         });
         vm.mockCall(
-            PORTAL,
-            abi.encodeWithSelector(IPortalLensLike.getTokenV8Safe.selector, address(token)),
-            abi.encode(state)
+            PORTAL, abi.encodeWithSelector(IPortalLensLike.getTokenV8Safe.selector, address(token)), abi.encode(state)
         );
     }
 

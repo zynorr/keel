@@ -41,8 +41,9 @@ commit recorded in `docs/BUILD.md`. Do not edit vendored files; upgrade by re-co
 BNB testnet VaultPortal: `0x027e3704fC5C16522e9393d04C60A3ac5c0d775f`;
 testnet Portal: `0x5bEacaF7ABCbB3aB280e80D007FD31fcE26510e9`;
 testnet Guardian: `0x76Fa8C526f8Bc27ba6958B76DeEf92a0dbE46950`;
-testnet WBNB: `0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd`;
-testnet Pancake V2 Router: `0xD99D1c33F9fC3444f8101754aBC46c52416557f09` (verify before deploy).
+testnet WBNB: `0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd`.
+testnet Pancake V2 router: **not hardcoded** — set `KEEL_ROUTER` after verifying the address on-chain.
+testnet Trigger Service: `0x560E9830926C9e0EB98a59c6b9902383Fc0D9Eb2`.
 
 ## Hard constraints verified from source
 

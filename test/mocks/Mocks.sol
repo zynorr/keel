@@ -115,11 +115,7 @@ contract MockRouter {
         swapRate = rate_;
     }
 
-    function getAmountsOut(uint256 amountIn, address[] calldata path)
-        external
-        view
-        returns (uint256[] memory amounts)
-    {
+    function getAmountsOut(uint256 amountIn, address[] calldata path) external view returns (uint256[] memory amounts) {
         require(path.length == 2 && path[0] == _weth && path[1] == _token, "path");
         amounts = new uint256[](2);
         amounts[0] = amountIn;

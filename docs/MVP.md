@@ -1,0 +1,91 @@
+# Keel MVP — Scope, Invariants, Status
+
+## What ships in v1
+
+| Area | Status |
+|---|---|
+| Permissionless Flap vault factory (`VaultFactoryBaseV2`, spec `v2.4`) | ✅ |
+| Beacon-proxy vaults, Guardian-only upgrade/lock | ✅ |
+| V3 balance-delta revenue accounting | ✅ |
+| Factory commission lien (Flap-recommended formula, disclosed in `description()`) | ✅ |
+| Graduation gate (`getTokenV8Safe().status == 4`, pool from Portal) | ✅ |
+| Pancake V2 buys (`swapExactETHForTokensSupportingFeeOnTransferTokens`) with slippage cap | ✅ |
+| Liquidity add + LP burn to `0x…dEaD` | ✅ |
+| Counter-cyclical dip band (burn a share of dip-bought tokens) | ✅ |
+| Flap Trigger Service automation (self-funding fee reserve) | ✅ |
+| On-chain UI schema for Flap's generic vault page | ✅ |
+| Fork smoke test | ✅ (gated on `BSC_RPC_URL`) |
+
+## Explicitly deferred (documented, not stubbed)
+
+1. **VaultEX intent swaps.** `IFlapVaultEx` supports **ERC-20 only** and `requestSwap` is not payable
+   (verified in the official interface). Keel v1 is native-BNB only, so buys go through the Pancake
+   router. When Keel adds ERC-20 quote vaults, swap requests route through VaultEX with a consumer
+   callback and an on-chain `minOut` guard. See `docs/REFERENCES.md`.
+2. **ERC-20 quote tokens.** `isQuoteTokenSupported` returns true only for native BNB. This is
+   intentional: the vault's accounting and router path are native-only until the VaultEX path ships.
+3. **Pool Launch.** Keel is a bonding-curve VaultPortal factory. Pool Launch requires audited +
+   enabled Launcher/Vault factories and is a separate product.
+4. **Custom vault UI package.** v1 ships the generic `vaultUISchema()`. The bespoke component
+   (`flap-vault-component-template`) is Phase 2 of the GTM plan and requires the audit first.
+5. **Token Locker.** LP is burned in v1. Locker admission of Pancake LP tokens via
+   `FlapTokenRegistry` is unverified; burning is the safe default.
+
+## Security invariants
+
+1. `accountedQuote == address(this).balance` after every sync (no pending revenue).
+2. `commissionAccrued <= accountedQuote` always; `spendableQuote = accountedQuote - commissionAccrued`.
+3. Every outflow (buy, liquidity, trigger fee, commission claim) decrements `accountedQuote` in the
+   same transaction.
+4. `receive()` is O(1): two SSTOREs + one event, no external calls.
+5. External reads that can fail (tax rate, trigger fee) use low-level `staticcall` and degrade to 0
+   instead of reverting revenue processing.
+6. `compound()` reverts rather than buying when: paused, not graduated, below `minCompoundQuote`,
+   quote calculation empty, or router slippage exceeds `maxSlippageBps`.
+7. `addLiquidity()` measures actual quote spent from the balance delta, so router refunds cannot be
+   double-counted as revenue.
+8. Guardian-only: pause/unpause, config, beacon upgrade, upgrade lock, fee receiver.
+9. Factory mints a vault only when called by the chain's VaultPortal, native quote, valid config.
+10. Beacon upgrade authority is the factory, and only the Guardian can call factory upgrade/lock.
+
+## Test matrix (46 passing)
+
+| Suite | Coverage |
+|---|---|
+| `KeelCore.t.sol` | launch, validation, schema, accounting, commission formulas (1/3/10%), failed tax read retry, claim, pause, config bounds, Guardian upgrade/lock, fee receiver |
+| `KeelEngine.t.sol` | graduation gate, min compound, buy math, slippage revert, partial/full liquidity, LP burn accounting, dip burn, views |
+| `KeelTrigger.t.sol` | arm/fee accounting, not-configured, below-fee, only-service callback, compound + re-arm, paused behavior, self-call guard |
+| `KeelFork.t.sol` | BSC fork wiring smoke test (skips without `BSC_RPC_URL`) |
+
+## Deploy
+
+```powershell
+$env:KEEL_FEE_RECEIVER="0x..."
+$env:BSC_RPC_URL="https://bsc-dataseed.binance.org"
+forge script script/DeployKeel.s.sol --rpc-url $env:BSC_RPC_URL --broadcast
+```
+
+Then launch a token through VaultPortal with `vaultFactory = <factory>`, `quoteToken = 0`,
+`mktBps >= 3000`, `tokenVersion = TOKEN_TAXED_V3`, salt suffix `7777`.
+
+## Mainnet readiness checklist
+
+- [x] Full unit suite green
+- [x] Fork smoke test scaffold
+- [ ] Fork tests for the full launch path (real VaultPortal + real tax token)
+- [ ] External audit (600 USDT via `VaultPortal.payAudit`, once per factory)
+- [ ] Custom UI package (`vault:check` / `vault:e2e` / `vault:package`)
+- [ ] CA Store submission + featured-template request
+- [ ] Pilot with 3–5 tax tokens; publish before/after liquidity metrics
+
+## Known open questions
+
+1. Whether Flap tax tokens charge tax on transfers into the pair during `addLiquidity`. Fork-test
+   before mainnet; the engine measures actual balances and tolerates partial fills, but a tax could
+   reduce the paired amount. If material, add an `addLiquidity` slippage buffer or defer LP adds.
+2. Whether `FlapTokenRegistry` admits Pancake LP tokens for `FlapTokenLocker`. If yes, replace the
+   burn with a locker deposit in v1.1.
+3. Whether a custom UI can be published before the audit badge (legacy docs say after). Plan: launch
+   permissionless with the generic UI, then submit the custom package.
+4. Trigger Service fee changes: the vault reserves the current fee before each buy; if the fee rises
+   between reserve and re-arm, the next re-arm is skipped (safe, no revert).

@@ -6,6 +6,7 @@ import {IVaultFactory, IVaultFactoryValidationV2} from "../flap/IVaultFactory.so
 import {VaultDataSchema, FieldDescriptor, FactoryPolicy} from "../flap/IVaultSchemasV1.sol";
 import {KeelVault} from "./KeelVault.sol";
 import {KeelConfig} from "./KeelTypes.sol";
+import {IKeeVaultFactory} from "./interfaces/IKeeVaultFactory.sol";
 import {BeaconProxy} from "@openzeppelin/proxy/beacon/BeaconProxy.sol";
 import {UpgradeableBeacon} from "@openzeppelin/proxy/beacon/UpgradeableBeacon.sol";
 
@@ -21,10 +22,11 @@ import {UpgradeableBeacon} from "@openzeppelin/proxy/beacon/UpgradeableBeacon.so
 ///
 /// The factory deploys one BeaconProxy per token, so the Guardian can fix a
 /// production issue across every Keel vault at once (the low-risk badge path).
-contract KeelVaultFactory is VaultFactoryBaseV2 {
+contract KeelVaultFactory is VaultFactoryBaseV2, IKeeVaultFactory {
     // ── Errors ───────────────────────────────────────────────────────────────
     error OnlyGuardian();
     error InvalidFeeReceiver();
+    error InvalidRouter();
     error InvalidVaultConfig();
     error UnsupportedQuoteToken();
 
@@ -40,7 +42,7 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
     address public immutable beacon;
 
     /// @notice Receives the commission accrued by every Keel vault.
-    address public feeReceiver;
+    address public override feeReceiver;
 
     /// @notice PancakeSwap V2 router wired into every vault.
     address public immutable router;
@@ -54,7 +56,8 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
     }
 
     constructor(address feeReceiver_, address router_, address triggerService_) {
-        if (feeReceiver_ == address(0) || router_ == address(0)) revert InvalidFeeReceiver();
+        if (feeReceiver_ == address(0)) revert InvalidFeeReceiver();
+        if (router_ == address(0)) revert InvalidRouter();
         feeReceiver = feeReceiver_;
         router = router_;
         triggerService = triggerService_;
@@ -83,10 +86,7 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
         vault = address(
             new BeaconProxy(
                 beacon,
-                abi.encodeCall(
-                    KeelVault.initialize,
-                    (taxToken, quoteToken, address(this), router, triggerService, cfg)
-                )
+                abi.encodeCall(KeelVault.initialize, (taxToken, quoteToken, address(this), router, triggerService, cfg))
             )
         );
 
@@ -156,26 +156,16 @@ contract KeelVaultFactory is VaultFactoryBaseV2 {
 
         schema.fields = new FieldDescriptor[](5);
         schema.fields[0] = FieldDescriptor(
-            "minCompoundQuote",
-            "uint256",
-            "Minimum spendable quote before a compound can run (BNB)",
-            18
+            "minCompoundQuote", "uint256", "Minimum spendable quote before a compound can run (BNB)", 18
         );
-        schema.fields[1] =
-            FieldDescriptor("maxSlippageBps", "uint16", "Max buy slippage in basis points (max 2000)", 0);
+        schema.fields[1] = FieldDescriptor("maxSlippageBps", "uint16", "Max buy slippage in basis points (max 2000)", 0);
         schema.fields[2] = FieldDescriptor(
-            "dipThresholdBps",
-            "uint16",
-            "Price below average cost by this many bps counts as a dip (max 5000)",
-            0
+            "dipThresholdBps", "uint16", "Price below average cost by this many bps counts as a dip (max 5000)", 0
         );
         schema.fields[3] =
             FieldDescriptor("dipBurnBps", "uint16", "Share of dip-bought tokens to burn, in bps (max 10000)", 0);
         schema.fields[4] = FieldDescriptor(
-            "compoundInterval",
-            "uint256",
-            "Seconds between automatic compounds; 0 disables auto-compounding",
-            0
+            "compoundInterval", "uint256", "Seconds between automatic compounds; 0 disables auto-compounding", 0
         );
         schema.isArray = false;
     }

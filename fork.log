@@ -1,0 +1,7 @@
+No files changed, compilation skipped
+
+Ran 1 test for test/KeelFork.t.sol:KeelForkTest
+[SKIP] test_fork_factoryWiring() (gas: 0)
+Suite result: ok. 0 passed; 0 failed; 1 skipped; finished in 941.10µs (238.90µs CPU time)
+
+Ran 1 test suite in 13.19ms (941.10µs CPU time): 0 tests passed, 0 failed, 1 skipped (1 total tests)
