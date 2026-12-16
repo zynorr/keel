@@ -544,9 +544,13 @@ contract KeelVault is Initializable, VaultBaseV3, ReentrancyGuardUpgradeable, IT
         return _config;
     }
 
-    /// @notice Quote recognized but not reserved for commission (engine-spendable).
+    /// @notice Quote recognized but not yet spendable by the engine.
+    /// @dev Reserves both the accrued commission AND revenue whose commission has not been
+    ///      split yet. If the tax-rate read fails, that revenue stays untouched until a later
+    ///      settlement succeeds — the vault can never spend money that still owes commission.
     function spendableQuote() public view returns (uint256) {
-        return accountedQuote > commissionAccrued ? accountedQuote - commissionAccrued : 0;
+        uint256 reserved = commissionAccrued + uncommissionedRevenue;
+        return accountedQuote > reserved ? accountedQuote - reserved : 0;
     }
 
     // ─────────────────────────────────────────────────────────────────────────

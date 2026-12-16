@@ -24,3 +24,6 @@ build.log
 
 test.log
 
+
+*.log
+

@@ -176,7 +176,12 @@ contract KeelCoreTest is Test {
 
         assertEq(vault.accountedQuote(), 1 ether);
         assertEq(vault.uncommissionedRevenue(), 1 ether);
-        assertEq(vault.spendableQuote(), 1 ether);
+        // Uncommissioned revenue is reserved until the commission split succeeds.
+        assertEq(vault.spendableQuote(), 0);
+
+        _mockTaxRate(300);
+        vault.syncCommission();
+        assertEq(vault.spendableQuote(), 0.98 ether);
     }
 
     function test_sync_zeroDeltaIsNoOp() public {
@@ -249,11 +254,13 @@ contract KeelCoreTest is Test {
         vault.syncCommission();
         assertEq(vault.commissionAccrued(), 0);
         assertEq(vault.uncommissionedRevenue(), 1 ether);
+        assertEq(vault.spendableQuote(), 0); // reserved, not spendable
 
         _mockTaxRate(300);
         vault.syncCommission();
         assertEq(vault.commissionAccrued(), 0.02 ether);
         assertEq(vault.uncommissionedRevenue(), 0);
+        assertEq(vault.spendableQuote(), 0.98 ether);
     }
 
     function test_claimCommission_transfersAndPreservesInvariant() public {

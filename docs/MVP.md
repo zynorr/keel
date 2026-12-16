@@ -34,7 +34,9 @@
 ## Security invariants
 
 1. `accountedQuote == address(this).balance` after every sync (no pending revenue).
-2. `commissionAccrued <= accountedQuote` always; `spendableQuote = accountedQuote - commissionAccrued`.
+2. `commissionAccrued + uncommissionedRevenue <= accountedQuote` always;
+   `spendableQuote = accountedQuote - commissionAccrued - uncommissionedRevenue`. Both liens are
+   reserved until settled (a failed tax-rate read can never leak commission money into a buy).
 3. Every outflow (buy, liquidity, trigger fee, commission claim) decrements `accountedQuote` in the
    same transaction.
 4. `receive()` is O(1): two SSTOREs + one event, no external calls.
