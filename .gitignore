@@ -1,0 +1,23 @@
+# Foundry
+out/
+cache/
+broadcast/
+lib/
+
+# Local reference checkouts (official Flap repos)
+references/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+
+build.log
+
