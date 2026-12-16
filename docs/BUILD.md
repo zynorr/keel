@@ -6,6 +6,7 @@
 |---|---|
 | Foundry | 1.8.1 (commit `982849d3`) |
 | solc | 0.8.26 (auto-downloaded by Foundry) |
+| optimizer | enabled, `runs = 200` (chosen for EIP-170 margin: KeelVault 20,986 B runtime) |
 | git | 2.55.0.windows.5 |
 | Node (UI only) | 24.20.0 |
 
