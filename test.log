@@ -1,0 +1,71 @@
+Compiling 1 files with Solc 0.8.26
+Solc 0.8.26 finished in 6.64s
+Compiler run successful with warnings:
+Warning (2018): Function state mutability can be restricted to pure
+  --> src/keel/KeelVaultFactory.sol:99:5:
+   |
+99 |     function _validateBeforeLaunch(IVaultFactoryValidationV2.LaunchValidationDataV1 memory data)
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to pure
+   --> test/KeelCore.t.sol:113:5:
+    |
+113 |     function _validation() internal view returns (IVaultFactoryValidationV2.LaunchValidationDataV1 memory data) {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/KeelCore.t.sol:127:5:
+    |
+127 |     function test_validation_rejectsNonNativeQuote() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/KeelCore.t.sol:135:5:
+    |
+135 |     function test_validation_rejectsLowVaultBps() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/KeelCore.t.sol:143:5:
+    |
+143 |     function test_validation_rejectsNonTaxToken() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/KeelCore.t.sol:152:5:
+    |
+152 |     function test_validation_rejectsWrongTokenVersion() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+
+Ran 27 tests for test/KeelCore.t.sol:KeelCoreTest
+[PASS] test_claimCommission_onlyFeeReceiver() (gas: 527989)
+[PASS] test_claimCommission_transfersAndPreservesInvariant() (gas: 564380)
+[PASS] test_commission_onePercentTax() (gas: 513932)
+[PASS] test_commission_tenPercentTax() (gas: 496242)
+[PASS] test_commission_threePercentTax() (gas: 529317)
+[PASS] test_description_nonEmptyAndDisclosesCommission() (gas: 347468)
+[PASS] test_factorySpecVersion() (gas: 9374)
+[PASS] test_factory_lockUpgrades() (gas: 71489)
+[PASS] test_factory_upgrade_onlyGuardian() (gas: 74330)
+[PASS] test_launch_emitsEvent() (gas: 316101)
+[PASS] test_launch_initializesVault() (gas: 394949)
+[PASS] test_launch_onlyVaultPortal() (gas: 32538)
+[PASS] test_launch_rejectsInvalidConfig() (gas: 33484)
+[PASS] test_launch_rejectsNonNativeQuote() (gas: 33141)
+[PASS] test_pause_onlyGuardian() (gas: 460372)
+[PASS] test_quoteSupport_nativeOnly() (gas: 11226)
+[PASS] test_receive_accountsRevenue() (gas: 445642)
+[PASS] test_setConfig_guardianOnlyAndBounded() (gas: 446930)
+[PASS] test_setFeeReceiver_guardianOnly() (gas: 61798)
+[PASS] test_sync_zeroDeltaIsNoOp() (gas: 479161)
+[PASS] test_uiSchema_methods() (gas: 360294)
+[PASS] test_validation_acceptsValidLaunch() (gas: 12284)
+[PASS] test_validation_rejectsLowVaultBps() (gas: 12247)
+[PASS] test_validation_rejectsNonNativeQuote() (gas: 12130)
+[PASS] test_validation_rejectsNonTaxToken() (gas: 12407)
+[PASS] test_validation_rejectsWrongTokenVersion() (gas: 12172)
+[PASS] test_vaultDataSchema() (gas: 28388)
+Suite result: ok. 27 passed; 0 failed; 0 skipped; finished in 26.54ms (58.38ms CPU time)
+
+Ran 1 test suite in 40.63ms (26.54ms CPU time): 27 tests passed, 0 failed, 0 skipped (27 total tests)
