@@ -1,0 +1,14 @@
+{
+  "artifactId": "vaultui_keel-vault_HR7W1Z9M10T4VM3AEXAYKMPJCC",
+  "name": "Keel POL Vault UI",
+  "match": {
+    "bindings": [
+      {
+        "chainId": 56,
+        "factoryAddress": "0xe1AAfe462382e8ca01F8E06B42f04e65fE2fD2CB",
+        "tokenAddresses": ["0xE8d3AbFA0364ac729Cc8b7afc6a56b39e9107777"]
+      }
+    ]
+  },
+  "i18n": ["en", "zh"]
+}

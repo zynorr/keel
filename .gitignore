@@ -31,3 +31,9 @@ test.log
 *.out
 *.pid
 
+
+deployments/
+
+
+*.err
+

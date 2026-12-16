@@ -72,6 +72,45 @@ forge script script/DeployKeel.s.sol --rpc-url $env:BSC_RPC_URL --broadcast
 Then launch a token through VaultPortal with `vaultFactory = <factory>`, `quoteToken = 0`,
 `mktBps >= 3000`, `tokenVersion = TOKEN_TAXED_V3`, salt suffix `7777`.
 
+## Custom Vault UI (new)
+
+Source package: [`ui/keel-vault`](ui/keel-vault) — `Component.tsx`, `VaultABI.ts`, `i18n.json`,
+`manifest.json`, plus a README with binding/submission steps.
+
+Validated against the official template (`flap-sh/flap-vault-component-template`):
+
+| Gate | Result |
+|---|---|
+| `vault:check keel-vault` | ✅ exit 0 |
+| `yarn typecheck` | ✅ 0 errors |
+| `vault:e2e keel-vault --chain 56` | see report (12 checks; local fork binding) |
+
+The manifest currently binds the **local Anvil BSC fork** deployment
+(factory `0xe1AA…D2CB`, proof token `0xE8d3…7777`). Replace with the production factory/CA and rerun
+`check → e2e → package → verify-package` before Workbench submission.
+
+Reproduce the fork deployment:
+
+```powershell
+anvil --fork-url $BSC_RPC_URL --chain-id 56 --port 8545
+$env:KEEL_FEE_RECEIVER="0xf39F..."
+forge script script/DeployKeelFork.s.sol --rpc-url http://127.0.0.1:8545 --broadcast `
+  --private-key $ANVIL_PK --slow
+# writes deployments/fork.json
+```
+
+Then, in the template checkout:
+
+```powershell
+Copy-Item -Recurse ui/keel-vault references/flap-vault-component-template/src/vaults/keel-vault
+cd references/flap-vault-component-template
+corepack yarn install
+corepack yarn vault:register keel-vault
+$env:VAULT_CHECK_RPC_56="http://127.0.0.1:8545"
+corepack yarn vault:check keel-vault
+corepack yarn vault:e2e keel-vault --chain 56
+```
+
 ## Mainnet readiness checklist
 
 - [x] Full unit suite green
